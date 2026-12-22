@@ -1,0 +1,18 @@
+# Build directories
+build/
+build-*/
+cmake-build-*/
+out/
+
+# In-source CMake artefacts
+CMakeFiles/
+CMakeCache.txt
+cmake_install.cmake
+CTestTestfile.cmake
+Testing/
+
+# Editor and tooling caches
+.vscode/
+.idea/
+.cache/
+compile_commands.json

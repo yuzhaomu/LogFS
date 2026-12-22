@@ -1,2 +1,55 @@
+Append-only writes, crash recovery via checkpoint, segment-based GC.
+
 # LogFS
-LogFS 是一个可移植的日志结构文件系统（Log-Structured File System）实现：所有文件数据与元数据的更新都顺序追加到日志尾部，以 checkpoint 作为崩溃恢复点，以段（segment）为单位回收空间。项目完全运行在宿主机用户态，只通过 BlockDevice 抽象读写镜像文件或内存，不触碰真实磁盘；内置确定性故障注入与可复现的 benchmark，用来验证崩溃一致性并量化设计取舍。
+
+LogFS is a portable, log-structured filesystem written from scratch in C++20.
+It runs as an ordinary user-space process on a host OS and persists to a
+bounded image — either in memory or a regular file — through one narrow
+`BlockDevice` interface. It never touches raw devices and never needs root.
+
+**Status:** W1 bootstrap. The repository contains the `BlockDevice` contract
+and a buildable library skeleton. There is no runnable filesystem, test suite,
+or CI yet.
+
+## What it will do
+
+- **Append-only writes.** `create`, `read`, `write`, and `unlink` append to the
+  log tail instead of modifying data in place.
+- **Checkpoint recovery.** A checkpoint region with two copies, generation
+  numbers, and checksums; recovery picks the newest valid copy and discards a
+  torn tail.
+- **Segment cleaning.** Per-segment liveness summaries pick cold segments; live
+  blocks are moved to a new segment before the old one is reclaimed.
+- **Crash-consistency evidence.** A deterministic `FaultyBlockDevice` wrapper
+  injects crash-before-write, torn-write, lost-flush, reordered-write, and
+  mid-checkpoint failures.
+- **Measured trade-offs.** Benchmarks report write amplification, throughput,
+  recovery time, and GC overhead across segment size, checkpoint interval, and
+  GC policy.
+
+Out of scope: distribution, log compression, extreme performance, and
+comparison against RocksDB.
+
+## Repository layout
+
+| Path | Purpose |
+|---|---|
+| `include/logfs/block_device.hpp` | Abstract storage interface: `read`, `write`, `flush` |
+| `src/block_device.cpp` | Library translation unit (out-of-line `BlockDevice` destructor) |
+| `CMakeLists.txt` | CMake project defining the `logfs` / `logfs::logfs` library target |
+| `PLAN.md` | Project definition, milestones, and execution checklist |
+
+## Requirements
+
+- A C++20 compiler (GCC 12+, Clang 15+, or MSVC 2022+)
+- CMake 3.20 or newer
+
+## Build
+
+```sh
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug
+cmake --build build
+```
+
+The build currently produces the static library that the backends and tests
+will link against. GoogleTest and CI are wired up later in W1.
